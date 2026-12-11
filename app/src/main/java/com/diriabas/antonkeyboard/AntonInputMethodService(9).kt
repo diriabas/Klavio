@@ -1543,25 +1543,25 @@ class AntonInputMethodService : InputMethodService() {
                             )?.text?.toString()
                             val currentBefore = connection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
                             val currentAfter = connection.getTextAfterCursor(10000, 0)?.toString().orEmpty()
-                            val cursorSnapshotMatches =
-                                currentBefore == beforeSubmit && currentAfter == afterSubmit
+                            // Cursor position can move after the editor processes SEND.
+                            // Compare the complete text around the current cursor instead of
+                            // requiring the cursor to remain at its original position.
+                            val currentDraft = currentBefore + currentAfter
                             val fullDraftMatches = extracted != null && extracted == originalDraft
+                            val surroundingTextMatches = currentDraft == originalDraft
 
-                            if (originalDraft.isNotEmpty() && (fullDraftMatches || cursorSnapshotMatches)) {
+                            if (originalDraft.isNotEmpty() && (fullDraftMatches || surroundingTextMatches)) {
                                 connection.finishComposingText()
                                 connection.beginBatchEdit()
                                 try {
-                                    if (fullDraftMatches) {
-                                        // Select the whole editor contents, independent of cursor position.
-                                        connection.setSelection(0, extracted!!.length)
-                                        connection.commitText("", 1)
-                                    } else {
-                                        connection.deleteSurroundingText(
-                                            currentBefore.length,
-                                            currentAfter.length
-                                        )
-                                        connection.commitText("", 1)
-                                    }
+                                    // Delete the exact submitted draft on both sides of the
+                                    // current cursor. Any newly typed text changes the snapshot
+                                    // and is therefore preserved.
+                                    connection.deleteSurroundingText(
+                                        currentBefore.length,
+                                        currentAfter.length
+                                    )
+                                    connection.commitText("", 1)
                                 } finally {
                                     connection.endBatchEdit()
                                 }

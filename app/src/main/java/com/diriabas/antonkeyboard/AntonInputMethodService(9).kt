@@ -1551,10 +1551,10 @@ class AntonInputMethodService : InputMethodService() {
                     } catch (_: Exception) {
                         false
                     }
-                    if (!handled) {
-                        connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))
-                        connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
-                    } else if (beforeSubmit.isNotEmpty() || afterSubmit.isNotEmpty()) {
+                    // Do not fall back to synthetic Enter when an editor action was requested.
+                    // Some editors perform the action but return false; sending Enter as well
+                    // can duplicate the user's input or trigger the action twice.
+                    if (handled && (beforeSubmit.isNotEmpty() || afterSubmit.isNotEmpty())) {
                         Handler(Looper.getMainLooper()).postDelayed({
                             try {
                                 val currentBefore = connection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()

@@ -1537,37 +1537,34 @@ class AntonInputMethodService : InputMethodService() {
                     // byte-for-byte the submitted text; never erase text typed afterwards.
                     Handler(Looper.getMainLooper()).postDelayed({
                         try {
+                            // Reacquire the editor connection after SEND: some apps replace
+                            // their InputConnection while moving the submitted message to chat.
+                            val activeConnection = currentInputConnection ?: connection
                             val originalDraft = beforeSubmit + afterSubmit
-                            val extracted = connection.getExtractedText(
+                            val extracted = activeConnection.getExtractedText(
                                 android.view.inputmethod.ExtractedTextRequest(), 0
                             )?.text?.toString()
-                            val currentBefore = connection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
-                            val currentAfter = connection.getTextAfterCursor(10000, 0)?.toString().orEmpty()
-                            // Cursor position can move after the editor processes SEND.
-                            // Compare the complete text around the current cursor instead of
-                            // requiring the cursor to remain at its original position.
+                            val currentBefore = activeConnection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
+                            val currentAfter = activeConnection.getTextAfterCursor(10000, 0)?.toString().orEmpty()
                             val currentDraft = currentBefore + currentAfter
                             val fullDraftMatches = extracted != null && extracted == originalDraft
                             val surroundingTextMatches = currentDraft == originalDraft
 
                             if (originalDraft.isNotEmpty() && (fullDraftMatches || surroundingTextMatches)) {
-                                connection.finishComposingText()
-                                connection.beginBatchEdit()
+                                activeConnection.finishComposingText()
+                                activeConnection.beginBatchEdit()
                                 try {
-                                    // Delete the exact submitted draft on both sides of the
-                                    // current cursor. Any newly typed text changes the snapshot
-                                    // and is therefore preserved.
-                                    connection.deleteSurroundingText(
+                                    activeConnection.deleteSurroundingText(
                                         currentBefore.length,
                                         currentAfter.length
                                     )
-                                    connection.commitText("", 1)
+                                    activeConnection.commitText("", 1)
                                 } finally {
-                                    connection.endBatchEdit()
+                                    activeConnection.endBatchEdit()
                                 }
                             }
                         } catch (_: Exception) { }
-                    }, 800L)
+                    }, 1000L)
                 } else if (isSubmitAction) {
                     val handled = try {
                         connection.performEditorAction(editorAction)

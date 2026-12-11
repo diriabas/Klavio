@@ -1515,9 +1515,11 @@ class AntonInputMethodService : InputMethodService() {
                     } catch (_: Exception) {
                         false
                     }
+                    // Do not synthesize Enter after IME_ACTION_SEND: some editors may
+                    // process the action even when they report it as unhandled, causing
+                    // the same message to be submitted a second time.
                     if (!sendHandled) {
-                        connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))
-                        connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
+                        // Leave the text untouched rather than risk a duplicate submission.
                     }
                     // Some editors (notably chat apps) clear the field asynchronously
                     // after SEND. Clearing immediately can run before that update and leave

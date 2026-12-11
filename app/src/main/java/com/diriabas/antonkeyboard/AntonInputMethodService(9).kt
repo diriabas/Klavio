@@ -1488,6 +1488,9 @@ class AntonInputMethodService : InputMethodService() {
             "org.telegram.messenger",
             "org.telegram.messenger.beta"
         )
+        // ChatGPT's composer may advertise a generic newline action; for Klavio's
+        // dedicated send key, explicitly request the SEND editor action.
+        val isChatGpt = editorInfo?.packageName == "com.openai.chatgpt"
         val isSubmitAction = editorAction == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
             editorAction == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
             editorAction == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
@@ -1495,7 +1498,7 @@ class AntonInputMethodService : InputMethodService() {
 
         // Use the editor's SEND action in any app that exposes it.
         // Telegram is handled explicitly because its editor may not expose SEND consistently.
-        val useSendAction = isTelegram || editorAction == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+        val useSendAction = isTelegram || isChatGpt || editorAction == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
         addKey(bottom, if (useSendAction) "Отпр." else "Ввод", 1.2f, violetColor) {
             val connection = currentInputConnection
             if (connection != null) {
@@ -1526,25 +1529,29 @@ class AntonInputMethodService : InputMethodService() {
                     // the submitted text visible. Recheck after the editor has handled SEND,
                     // and clear only if the original contents are still present; never erase
                     // text the user has started typing as a new message.
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        try {
-                            val currentBefore = connection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
-                            val currentAfter = connection.getTextAfterCursor(10000, 0)?.toString().orEmpty()
-                            if (currentBefore == beforeSubmit && currentAfter == afterSubmit) {
-                                connection.finishComposingText()
-                                connection.beginBatchEdit()
-                                try {
-                                    connection.deleteSurroundingText(
-                                        currentBefore.length,
-                                        currentAfter.length
-                                    )
-                                    connection.commitText("", 1)
-                                } finally {
-                                    connection.endBatchEdit()
+                    if (sendHandled) {
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            try {
+                                val currentBefore = connection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
+                                val currentAfter = connection.getTextAfterCursor(10000, 0)?.toString().orEmpty()
+                                // Clear only the exact submitted text. If the user has started
+                                // another message, leave it untouched.
+                                if (currentBefore == beforeSubmit && currentAfter == afterSubmit) {
+                                    connection.finishComposingText()
+                                    connection.beginBatchEdit()
+                                    try {
+                                        connection.deleteSurroundingText(
+                                            currentBefore.length,
+                                            currentAfter.length
+                                        )
+                                        connection.commitText("", 1)
+                                    } finally {
+                                        connection.endBatchEdit()
+                                    }
                                 }
-                            }
-                        } catch (_: Exception) { }
-                    }, 500L)
+                            } catch (_: Exception) { }
+                        }, 500L)
+                    }
                 } else if (isSubmitAction) {
                     val handled = try {
                         connection.performEditorAction(editorAction)

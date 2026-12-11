@@ -640,6 +640,78 @@ class AntonInputMethodService : InputMethodService() {
     }
 
     /**
+     * Осторожная проверка согласования прилагательного с известным существительным
+     * в именительном падеже. Не трогает неизвестные слова и не меняет порядок фразы.
+     */
+    private fun correctKnownNounAgreement(source: String): String {
+        val nounForms = mapOf(
+            "клавиатура" to "F", "сообщение" to "N", "тест" to "M",
+            "текст" to "M", "город" to "M", "приложение" to "N",
+            "обновление" to "N", "распознавание" to "N", "слово" to "N",
+            "фраза" to "F", "проверка" to "F", "сборка" to "F",
+            "версия" to "F", "программа" to "F", "система" to "F",
+            "модель" to "F", "ошибка" to "F", "работа" to "F",
+            "функция" to "F", "настройка" to "F", "поле" to "N",
+            "правило" to "N", "окончание" to "N", "плеер" to "M",
+            "звук" to "M", "ввод" to "M", "результат" to "M",
+            "пример" to "M", "вариант" to "M", "проект" to "M",
+            "файл" to "M", "вопрос" to "M", "телефон" to "M",
+            "кнопка" to "F", "кнопки" to "PL", "слова" to "PL",
+            "настройки" to "PL", "тексты" to "PL", "фразы" to "PL"
+        )
+
+        val words = Regex("[А-Яа-яЁё]+").findAll(source).toList()
+        if (words.size < 2) return source
+        var result = source
+        for (index in words.size - 2 downTo 0) {
+            val adjective = words[index]
+            val noun = words[index + 1]
+            val gender = nounForms[noun.value.lowercase(Locale.ROOT)] ?: continue
+            val original = adjective.value
+            val lower = original.lowercase(Locale.ROOT)
+
+            val possessive = when (lower) {
+                "наш", "наша", "наше", "наши" -> mapOf("M" to "наш", "F" to "наша", "N" to "наше", "PL" to "наши")[gender]
+                "ваш", "ваша", "ваше", "ваши" -> mapOf("M" to "ваш", "F" to "ваша", "N" to "ваше", "PL" to "ваши")[gender]
+                "этот", "эта", "это", "эти" -> mapOf("M" to "этот", "F" to "эта", "N" to "это", "PL" to "эти")[gender]
+                "тот", "та", "то", "те" -> mapOf("M" to "тот", "F" to "та", "N" to "то", "PL" to "те")[gender]
+                else -> null
+            }
+
+            val corrected = possessive ?: run {
+                val soft = lower.endsWith("ий") || lower.endsWith("яя") ||
+                    lower.endsWith("ее") || lower.endsWith("ие")
+                val suffix = when {
+                    lower.endsWith("ый") || lower.endsWith("ой") -> 2
+                    lower.endsWith("ий") -> 2
+                    lower.endsWith("ая") || lower.endsWith("яя") -> 2
+                    lower.endsWith("ое") || lower.endsWith("ее") -> 2
+                    lower.endsWith("ые") || lower.endsWith("ие") -> 2
+                    else -> 0
+                }
+                if (suffix == 0) null else {
+                    val ending = when (gender) {
+                        "M" -> if (soft) "ий" else "ый"
+                        "F" -> if (soft) "яя" else "ая"
+                        "N" -> if (soft) "ее" else "ое"
+                        "PL" -> if (soft) "ие" else "ые"
+                        else -> ""
+                    }
+                    lower.dropLast(suffix) + ending
+                }
+            } ?: continue
+
+            val replacement = if (original.first().isUpperCase()) {
+                corrected.replaceFirstChar { it.uppercase(Locale("ru")) }
+            } else corrected
+            if (replacement != original) {
+                result = result.replaceRange(adjective.range, replacement)
+            }
+        }
+        return result
+    }
+
+    /**
      * Локальная обработка итоговой фразы: исправляем однозначные опечатки,
      * нормализуем пробелы, добавляем заглавную букву и базовую пунктуацию.
      */
@@ -690,6 +762,8 @@ class AntonInputMethodService : InputMethodService() {
             Regex("(?iu)\\bна\\s+распознавания\\s+слов\\b"),
             "на распознавание слов"
         )
+        // Проверяем согласование для известных слов, не подбирая замену по одному окончанию.
+        text = correctKnownNounAgreement(text)
 
         // Запятые ставим только в достаточно однозначных конструкциях.
         // Не вставляем запятую перед союзом, если он начинает предложение.

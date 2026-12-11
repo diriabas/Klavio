@@ -1537,18 +1537,31 @@ class AntonInputMethodService : InputMethodService() {
                     // byte-for-byte the submitted text; never erase text typed afterwards.
                     Handler(Looper.getMainLooper()).postDelayed({
                         try {
+                            val originalDraft = beforeSubmit + afterSubmit
+                            val extracted = connection.getExtractedText(
+                                android.view.inputmethod.ExtractedTextRequest(), 0
+                            )?.text?.toString()
                             val currentBefore = connection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
                             val currentAfter = connection.getTextAfterCursor(10000, 0)?.toString().orEmpty()
-                            if (currentBefore == beforeSubmit && currentAfter == afterSubmit &&
-                                (beforeSubmit.isNotEmpty() || afterSubmit.isNotEmpty())) {
+                            val cursorSnapshotMatches =
+                                currentBefore == beforeSubmit && currentAfter == afterSubmit
+                            val fullDraftMatches = extracted != null && extracted == originalDraft
+
+                            if (originalDraft.isNotEmpty() && (fullDraftMatches || cursorSnapshotMatches)) {
                                 connection.finishComposingText()
                                 connection.beginBatchEdit()
                                 try {
-                                    connection.deleteSurroundingText(
-                                        currentBefore.length,
-                                        currentAfter.length
-                                    )
-                                    connection.commitText("", 1)
+                                    if (fullDraftMatches) {
+                                        // Select the whole editor contents, independent of cursor position.
+                                        connection.setSelection(0, extracted!!.length)
+                                        connection.commitText("", 1)
+                                    } else {
+                                        connection.deleteSurroundingText(
+                                            currentBefore.length,
+                                            currentAfter.length
+                                        )
+                                        connection.commitText("", 1)
+                                    }
                                 } finally {
                                     connection.endBatchEdit()
                                 }

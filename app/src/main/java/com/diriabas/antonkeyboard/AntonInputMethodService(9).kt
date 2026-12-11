@@ -1519,16 +1519,30 @@ class AntonInputMethodService : InputMethodService() {
                         connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))
                         connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
                     }
-                    try {
-                        connection.finishComposingText()
-                        connection.beginBatchEdit()
+                    // Some editors (notably chat apps) clear the field asynchronously
+                    // after SEND. Clearing immediately can run before that update and leave
+                    // the submitted text visible. Recheck after the editor has handled SEND,
+                    // and clear only if the original contents are still present; never erase
+                    // text the user has started typing as a new message.
+                    Handler(Looper.getMainLooper()).postDelayed({
                         try {
-                            connection.deleteSurroundingText(10000, 10000)
-                            connection.commitText("", 1)
-                        } finally {
-                            connection.endBatchEdit()
-                        }
-                    } catch (_: Exception) { }
+                            val currentBefore = connection.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
+                            val currentAfter = connection.getTextAfterCursor(10000, 0)?.toString().orEmpty()
+                            if (currentBefore == beforeSubmit && currentAfter == afterSubmit) {
+                                connection.finishComposingText()
+                                connection.beginBatchEdit()
+                                try {
+                                    connection.deleteSurroundingText(
+                                        currentBefore.length,
+                                        currentAfter.length
+                                    )
+                                    connection.commitText("", 1)
+                                } finally {
+                                    connection.endBatchEdit()
+                                }
+                            }
+                        } catch (_: Exception) { }
+                    }, 500L)
                 } else if (isSubmitAction) {
                     val handled = try {
                         connection.performEditorAction(editorAction)

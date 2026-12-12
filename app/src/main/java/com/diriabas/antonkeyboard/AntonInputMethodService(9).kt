@@ -1520,6 +1520,24 @@ class AntonInputMethodService : InputMethodService() {
                     } catch (_: Exception) {
                         false
                     }
+                    // Temporary diagnostic only: report the actual editor contract and
+                    // whether it accepted SEND. This does not change submission behavior.
+                    val activeEditorInfo = currentInputEditorInfo
+                    val actionLabel = when (editorAction) {
+                        android.view.inputmethod.EditorInfo.IME_ACTION_NONE -> "NONE"
+                        android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED -> "UNSPECIFIED"
+                        android.view.inputmethod.EditorInfo.IME_ACTION_GO -> "GO"
+                        android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH -> "SEARCH"
+                        android.view.inputmethod.EditorInfo.IME_ACTION_SEND -> "SEND"
+                        android.view.inputmethod.EditorInfo.IME_ACTION_NEXT -> "NEXT"
+                        android.view.inputmethod.EditorInfo.IME_ACTION_DONE -> "DONE"
+                        else -> "OTHER"
+                    }
+                    Toast.makeText(
+                        this,
+                        "Klavio check: app=${activeEditorInfo?.packageName}; action=$actionLabel; imeOptions=0x${activeEditorInfo?.imeOptions?.toString(16)}; SEND accepted=$sendHandled",
+                        Toast.LENGTH_LONG
+                    ).show()
                     // Do not synthesize Enter after IME_ACTION_SEND: some editors may
                     // process the action even when they report it as unhandled, causing
                     // the same message to be submitted a second time.

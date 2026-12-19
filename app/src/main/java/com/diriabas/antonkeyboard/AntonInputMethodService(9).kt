@@ -872,18 +872,25 @@ class AntonInputMethodService : InputMethodService() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // Use only the navigation-bar inset reported by Android.
-            // Do not reserve a fixed bottom gap: on devices where the IME window
-            // already excludes the system bar, the additional space must remain zero.
+            // Keep the keyboard's last row above the system navigation area.
+            // Insets can arrive after the IME view is first measured, so always
+            // request a new layout when Android updates the navigation-bar inset.
             setPadding(dp(5), 0, dp(5), 0)
+            clipToPadding = false
             setOnApplyWindowInsetsListener { view, insets ->
                 val bottomInset = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                    insets.getInsets(
+                        WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
+                    ).bottom
                 } else {
                     @Suppress("DEPRECATION")
                     insets.systemWindowInsetBottom
                 }
-                view.setPadding(dp(5), 0, dp(5), bottomInset)
+                val safeBottom = bottomInset.coerceAtLeast(0)
+                if (view.paddingBottom != safeBottom) {
+                    view.setPadding(dp(5), 0, dp(5), safeBottom)
+                    view.requestLayout()
+                }
                 insets
             }
             setBackgroundColor(backgroundColor)

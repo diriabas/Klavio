@@ -153,6 +153,7 @@ class AntonInputMethodService : InputMethodService() {
     private var spellCheckerSession: SpellCheckerSession? = null
     private var spellCheckerLocale: Locale? = null
     private var requestedSpellWord: String = ""
+    private var spellRequestSequence: Int = 0
     private var systemSuggestions: List<String> = emptyList()
     // Keep the suggestion strip hidden throughout a Backspace sequence.
     private var suppressSuggestionsWhileDeleting = false
@@ -1704,6 +1705,8 @@ class AntonInputMethodService : InputMethodService() {
 
         val word = getCurrentWord()
         val suggestions = (getSuggestions(word) + systemSuggestions)
+            .map { it.trim() }
+            .filter { isSingleWordSuggestion(it) }
             .distinctBy { it.lowercase(Locale.ROOT) }
             .filter { !it.equals(word, ignoreCase = true) }
             .filterNot { it.lowercase(Locale.ROOT) in dismissedSuggestionWords }
@@ -1742,17 +1745,21 @@ class AntonInputMethodService : InputMethodService() {
                     locale,
                     object : SpellCheckerSession.SpellCheckerSessionListener {
                         override fun onGetSuggestions(results: Array<SuggestionsInfo>) {
-                            val currentWord = requestedSpellWord
-                            if (currentWord.isBlank()) return
                             val found = mutableListOf<String>()
                             results.forEach { info ->
+                                // Ignore delayed answers belonging to an older typed word.
+                                if (info.sequence != spellRequestSequence) return@forEach
+                                val currentWord = requestedSpellWord
+                                if (currentWord.isBlank() || getCurrentWord() != currentWord) return@forEach
                                 for (i in 0 until info.suggestionsCount) {
                                     val candidate = info.getSuggestionAt(i)?.trim().orEmpty()
-                                    if (candidate.isNotEmpty() && !candidate.equals(currentWord, true)) {
+                                    if (isSingleWordSuggestion(candidate) &&
+                                        !candidate.equals(currentWord, true)) {
                                         found.add(candidate)
                                     }
                                 }
                             }
+                            if (found.isEmpty() && results.none { it.sequence == spellRequestSequence }) return
                             systemSuggestions = found.distinctBy { it.lowercase(Locale.ROOT) }.take(5)
                             keyboardRoot?.let { root ->
                                 if (!isSymbols && !isEmoji && !isAI && !isSettings && getCurrentWord() == currentWord) {
@@ -1769,11 +1776,18 @@ class AntonInputMethodService : InputMethodService() {
                 )
                 spellCheckerLocale = locale
             }
-            spellCheckerSession?.getSuggestions(TextInfo(word), 5)
+            val sequence = ++spellRequestSequence
+            spellCheckerSession?.getSuggestions(TextInfo(word, 0, sequence), 5)
         } catch (_: Exception) {
             // Some Huawei builds do not expose a system spell checker.
             // Built-in dictionaries and fuzzy matching remain available.
         }
+    }
+
+    // Suggestion buttons are strictly word-level: phrases and punctuation are never shown.
+    private fun isSingleWordSuggestion(value: String): Boolean {
+        if (value.isBlank() || value != value.trim()) return false
+        return Regex("""^[\\p{L}]+(?:[-’'][\\p{L}]+)*$""").matches(value)
     }
 
     private fun getCurrentWord(): String {

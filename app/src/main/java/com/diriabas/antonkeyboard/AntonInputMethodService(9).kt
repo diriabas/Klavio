@@ -1745,12 +1745,12 @@ class AntonInputMethodService : InputMethodService() {
                     locale,
                     object : SpellCheckerSession.SpellCheckerSessionListener {
                         override fun onGetSuggestions(results: Array<SuggestionsInfo>) {
+                            val currentWord = requestedSpellWord
+                            if (currentWord.isBlank() || getCurrentWord() != currentWord) return
+                            val matchingResults = results.filter { it.sequence == spellRequestSequence }
+                            if (matchingResults.isEmpty()) return
                             val found = mutableListOf<String>()
-                            results.forEach { info ->
-                                // Ignore delayed answers belonging to an older typed word.
-                                if (info.sequence != spellRequestSequence) return@forEach
-                                val currentWord = requestedSpellWord
-                                if (currentWord.isBlank() || getCurrentWord() != currentWord) return@forEach
+                            matchingResults.forEach { info ->
                                 for (i in 0 until info.suggestionsCount) {
                                     val candidate = info.getSuggestionAt(i)?.trim().orEmpty()
                                     if (isSingleWordSuggestion(candidate) &&
@@ -1759,15 +1759,14 @@ class AntonInputMethodService : InputMethodService() {
                                     }
                                 }
                             }
-                            if (found.isEmpty() && results.none { it.sequence == spellRequestSequence }) return
                             systemSuggestions = found.distinctBy { it.lowercase(Locale.ROOT) }.take(5)
                             keyboardRoot?.let { root ->
-                                if (!isSymbols && !isEmoji && !isAI && !isSettings && getCurrentWord() == currentWord) {
+                                if (!isSymbols && !isEmoji && !isAI && !isSettings &&
+                                    getCurrentWord() == currentWord) {
                                     renderSuggestionRow(root)
                                 }
                             }
                         }
-
                         override fun onGetSentenceSuggestions(results: Array<android.view.textservice.SentenceSuggestionsInfo>) {
                             // Word-level suggestions are used by this keyboard.
                         }

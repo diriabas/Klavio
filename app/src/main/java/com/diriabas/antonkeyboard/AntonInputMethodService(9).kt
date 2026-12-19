@@ -2556,8 +2556,10 @@ class AntonInputMethodService : InputMethodService() {
                 val handler = Handler(Looper.getMainLooper())
                 var longPressed = false
                 var longPressCancelled = false
+                var tapCancelled = false
+                val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
                 val longPressTask = Runnable {
-                    if (!longPressCancelled) {
+                    if (!longPressCancelled && !tapCancelled) {
                         longPressed = true
                         performSoftKeyboardVibration()
                         longPressAction?.invoke()
@@ -2568,15 +2570,20 @@ class AntonInputMethodService : InputMethodService() {
                         MotionEvent.ACTION_DOWN -> {
                             longPressed = false
                             longPressCancelled = false
+                            tapCancelled = false
                             performSoftKeyboardVibration()
                             applyNeonKeyPressEffect(hapticView, color, true)
-                            // A stationary hold selects the secondary symbol; a normal tap inserts the letter.
                             handler.postDelayed(longPressTask, 450L)
                             true
                         }
                         MotionEvent.ACTION_MOVE -> {
-                            // Moving outside cancels only the long-press gesture, not the normal tap.
-                            if (event.x < 0f || event.x > view.width || event.y < 0f || event.y > view.height) {
+                            // Allow normal finger drift, but cancel if the pointer leaves this key.
+                            val leftKey = event.x < -touchSlop ||
+                                event.x > view.width + touchSlop ||
+                                event.y < -touchSlop ||
+                                event.y > view.height + touchSlop
+                            if (leftKey) {
+                                tapCancelled = true
                                 longPressCancelled = true
                                 handler.removeCallbacks(longPressTask)
                                 applyNeonKeyPressEffect(hapticView, color, false)
@@ -2586,10 +2593,11 @@ class AntonInputMethodService : InputMethodService() {
                         MotionEvent.ACTION_UP -> {
                             handler.removeCallbacks(longPressTask)
                             applyNeonKeyPressEffect(hapticView, color, false)
-                            if (!longPressed) action()
+                            if (!longPressed && !tapCancelled) action()
                             true
                         }
                         MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
+                            tapCancelled = true
                             longPressCancelled = true
                             handler.removeCallbacks(longPressTask)
                             applyNeonKeyPressEffect(hapticView, color, false)
@@ -2602,29 +2610,46 @@ class AntonInputMethodService : InputMethodService() {
                 val hapticView = this
                 val handler = Handler(Looper.getMainLooper())
                 var repeating = false
+                var tapCancelled = false
+                val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
                 val repeatTask = object : Runnable {
                     override fun run() {
+                        if (tapCancelled) return
                         repeating = true
                         repeatAction()
                         handler.postDelayed(this, 55L)
                     }
                 }
-                setOnTouchListener { _, event ->
+                setOnTouchListener { view, event ->
                     when (event.action) {
                         MotionEvent.ACTION_DOWN -> {
                             repeating = false
+                            tapCancelled = false
                             performSoftKeyboardVibration()
                             applyNeonKeyPressEffect(hapticView, color, true)
                             handler.postDelayed(repeatTask, 350L)
                             true
                         }
+                        MotionEvent.ACTION_MOVE -> {
+                            val leftKey = event.x < -touchSlop ||
+                                event.x > view.width + touchSlop ||
+                                event.y < -touchSlop ||
+                                event.y > view.height + touchSlop
+                            if (leftKey) {
+                                tapCancelled = true
+                                handler.removeCallbacks(repeatTask)
+                                applyNeonKeyPressEffect(hapticView, color, false)
+                            }
+                            true
+                        }
                         MotionEvent.ACTION_UP -> {
                             handler.removeCallbacks(repeatTask)
                             applyNeonKeyPressEffect(hapticView, color, false)
-                            if (!repeating) action()
+                            if (!repeating && !tapCancelled) action()
                             true
                         }
                         MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
+                            tapCancelled = true
                             handler.removeCallbacks(repeatTask)
                             applyNeonKeyPressEffect(hapticView, color, false)
                             true
@@ -2660,8 +2685,9 @@ class AntonInputMethodService : InputMethodService() {
             }
         }
 
+        // Expand each key's usable area while preserving a small visual gap.
         val params = LinearLayout.LayoutParams(0, dp(keyHeight), weight).apply {
-            setMargins(dp(2), dp(2), dp(2), dp(2))
+            setMargins(dp(1), dp(1), dp(1), dp(1))
         }
         row.addView(keyFrame, params)
         return button

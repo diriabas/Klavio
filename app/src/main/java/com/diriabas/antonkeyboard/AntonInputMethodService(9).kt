@@ -1787,7 +1787,7 @@ class AntonInputMethodService : InputMethodService() {
     // Suggestion buttons are strictly word-level: phrases and punctuation are never shown.
     private fun isSingleWordSuggestion(value: String): Boolean {
         if (value.isBlank() || value != value.trim()) return false
-        return Regex("""^[\\p{L}]+(?:[-’'][\\p{L}]+)*$""").matches(value)
+        return Regex("""^[\p{L}]+(?:[-’'][\p{L}]+)*$""").matches(value)
     }
 
     private fun getCurrentWord(): String {

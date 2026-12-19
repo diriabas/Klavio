@@ -2685,9 +2685,9 @@ class AntonInputMethodService : InputMethodService() {
             }
         }
 
-        // Expand each key's usable area while preserving a small visual gap.
+        // Use the full row width for touch targets; rounded backgrounds retain visual separation.
         val params = LinearLayout.LayoutParams(0, dp(keyHeight), weight).apply {
-            setMargins(dp(1), dp(1), dp(1), dp(1))
+            setMargins(0, dp(1), 0, dp(1))
         }
         row.addView(keyFrame, params)
         return button

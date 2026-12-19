@@ -2557,7 +2557,7 @@ class AntonInputMethodService : InputMethodService() {
                 var longPressed = false
                 var longPressCancelled = false
                 var tapCancelled = false
-                val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+                val touchSlop = android.view.ViewConfiguration.get(this@AntonInputMethodService).scaledTouchSlop
                 val longPressTask = Runnable {
                     if (!longPressCancelled && !tapCancelled) {
                         longPressed = true
@@ -2611,7 +2611,7 @@ class AntonInputMethodService : InputMethodService() {
                 val handler = Handler(Looper.getMainLooper())
                 var repeating = false
                 var tapCancelled = false
-                val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+                val touchSlop = android.view.ViewConfiguration.get(this@AntonInputMethodService).scaledTouchSlop
                 val repeatTask = object : Runnable {
                     override fun run() {
                         if (tapCancelled) return

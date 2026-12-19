@@ -780,8 +780,14 @@ class AntonInputMethodService : InputMethodService() {
             Regex("(?iu)^(привет|здравствуйте|доброе утро|добрый день|добрый вечер)\\s+"),
             "$1, "
         )
+        // Separate a greeting question from the next independent question.
+        // Keep this deliberately narrow: it must not split ordinary statements.
         text = text.replace(
-            Regex("(?iu)(как у тебя дела)\\s+(?=(сегодня|завтра|вчера|сейчас|погода|поэтому|скажи|скажите)\\b)"),
+            Regex("(?iu)(как у тебя дела)[,;:.!?…]*\\s+(?=(ты|вы)\\s+(сегодня|завтра|вчера|сейчас|будешь|будете)\\b)"),
+            "$1? "
+        )
+        text = text.replace(
+            Regex("(?iu)(как у тебя дела)\\s+(?=(сегодня|завтра|вчера|сейчас|погода|поэтому|скажи|скажите)\\b"),
             "$1? "
         )
         text = text.replace(

@@ -1261,7 +1261,7 @@ class AntonInputMethodService : InputMethodService() {
         // A real animated decoration view: a curved string of colorful lights
         // and independently falling snowflakes. Animation stops when detached.
         root.addView(ChristmasDecorationView(this), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(38)
         ))
     }
 
@@ -1320,8 +1320,8 @@ class AntonInputMethodService : InputMethodService() {
 
             // Fine, curved wire with warm glow.
             val wire = Path().apply {
-                moveTo(0f, h * 0.20f)
-                cubicTo(w * 0.25f, h * 0.62f, w * 0.72f, h * 0.62f, w, h * 0.20f)
+                moveTo(0f, h * 0.10f)
+                cubicTo(w * 0.25f, h * 0.55f, w * 0.72f, h * 0.55f, w, h * 0.10f)
             }
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1.5f.toInt().coerceAtLeast(1)).toFloat()
@@ -1333,7 +1333,7 @@ class AntonInputMethodService : InputMethodService() {
             for (i in 0 until 13) {
                 val t = i / 12f
                 val x = w * t
-                val y = h * (0.20f + 0.42f * (1f - 4f * (t - 0.5f) * (t - 0.5f)))
+                val y = h * (0.10f + 0.45f * (1f - 4f * (t - 0.5f) * (t - 0.5f)))
                 val pulse = 0.72f + 0.28f * kotlin.math.sin(phase + i * 0.82f).toFloat().coerceAtLeast(0f)
                 val color = bulbColors[i % bulbColors.size]
                 paint.color = Color.argb((65 * pulse).toInt(), Color.red(color), Color.green(color), Color.blue(color))
@@ -2087,13 +2087,26 @@ class AntonInputMethodService : InputMethodService() {
     private fun shouldCapitalizeNext(): Boolean {
         if (!autoCapitalizationEnabled || isEmailAddressContext()) return false
 
-        val before = currentInputConnection
-            ?.getTextBeforeCursor(64, 0)
-            ?.toString()
-            .orEmpty()
+        val connection = currentInputConnection ?: return true
+
+        // First ask the editor itself: some apps expose cursor capitalization
+        // state more reliably than text around the cursor.
+        val editorCapsMode = try {
+            connection.getCursorCapsMode(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        } catch (_: Exception) {
+            0
+        }
+        if (editorCapsMode and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0) return true
+
+        // Fallback for editors that do not implement cursor caps mode.
+        val before = try {
+            connection.getTextBeforeCursor(64, 0)?.toString()
+        } catch (_: Exception) {
+            null
+        } ?: return true
 
         val trimmed = before.trimEnd()
-        return trimmed.isEmpty() || trimmed.last() in ".?!\n"
+        return trimmed.isEmpty() || trimmed.last() in ".?!\\n"
     }
 
     private fun displayLetter(
